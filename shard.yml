@@ -1,0 +1,13 @@
+name: xxhash
+version: 0.1.0
+
+authors:
+  - Stephen Belanger
+
+description: |
+  Pure-Crystal, zero-dependency implementation of Yann Collet's XXH64
+  (64-bit xxHash) non-cryptographic hash algorithm, with one-shot and
+  streaming APIs bit-for-bit identical to the reference C implementation.
+
+crystal: '>= 1.22.0'
+license: MIT
