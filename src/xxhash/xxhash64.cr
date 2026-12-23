@@ -29,22 +29,53 @@ module XXHash
 
     @[AlwaysInline]
     protected def self.read_u64_le(ptr : Pointer(UInt8)) : UInt64
-      ptr[0].to_u64 |
-        (ptr[1].to_u64 << 8) |
-        (ptr[2].to_u64 << 16) |
-        (ptr[3].to_u64 << 24) |
-        (ptr[4].to_u64 << 32) |
-        (ptr[5].to_u64 << 40) |
-        (ptr[6].to_u64 << 48) |
-        (ptr[7].to_u64 << 56)
+      {% if flag?(:big_endian) %}
+        ptr[0].to_u64 |
+          (ptr[1].to_u64 << 8) |
+          (ptr[2].to_u64 << 16) |
+          (ptr[3].to_u64 << 24) |
+          (ptr[4].to_u64 << 32) |
+          (ptr[5].to_u64 << 40) |
+          (ptr[6].to_u64 << 48) |
+          (ptr[7].to_u64 << 56)
+      {% else %}
+        val = uninitialized UInt64
+        Intrinsics.memcpy(pointerof(val).as(Void*), ptr.as(Void*), 8_u64, false)
+        val
+      {% end %}
     end
 
     @[AlwaysInline]
     protected def self.read_u32_le(ptr : Pointer(UInt8)) : UInt32
-      ptr[0].to_u32 |
-        (ptr[1].to_u32 << 8) |
-        (ptr[2].to_u32 << 16) |
-        (ptr[3].to_u32 << 24)
+      {% if flag?(:big_endian) %}
+        ptr[0].to_u32 |
+          (ptr[1].to_u32 << 8) |
+          (ptr[2].to_u32 << 16) |
+          (ptr[3].to_u32 << 24)
+      {% else %}
+        val = uninitialized UInt32
+        Intrinsics.memcpy(pointerof(val).as(Void*), ptr.as(Void*), 4_u64, false)
+        val
+      {% end %}
+    end
+
+    @[AlwaysInline]
+    protected def self.copy_small(dst : Pointer(UInt8), src : Pointer(UInt8), len : Int32) : Nil
+      if len >= 16
+        Intrinsics.memcpy(dst.as(Void*), src.as(Void*), 16_u64, false)
+        Intrinsics.memcpy((dst + (len - 16)).as(Void*), (src + (len - 16)).as(Void*), 16_u64, false)
+      elsif len >= 8
+        Intrinsics.memcpy(dst.as(Void*), src.as(Void*), 8_u64, false)
+        Intrinsics.memcpy((dst + (len - 8)).as(Void*), (src + (len - 8)).as(Void*), 8_u64, false)
+      elsif len >= 4
+        Intrinsics.memcpy(dst.as(Void*), src.as(Void*), 4_u64, false)
+        Intrinsics.memcpy((dst + (len - 4)).as(Void*), (src + (len - 4)).as(Void*), 4_u64, false)
+      elsif len >= 2
+        Intrinsics.memcpy(dst.as(Void*), src.as(Void*), 2_u64, false)
+        Intrinsics.memcpy((dst + (len - 2)).as(Void*), (src + (len - 2)).as(Void*), 2_u64, false)
+      elsif len == 1
+        dst.value = src.value
+      end
     end
 
     @[AlwaysInline]
@@ -117,6 +148,7 @@ module XXHash
     end
 
     # Computes the 64-bit XXH64 hash of *value*'s UTF-8 bytes.
+    @[AlwaysInline]
     def self.hash(value : String, seed : UInt64 = 0_u64) : UInt64
       hash(value.to_slice, seed)
     end
@@ -148,24 +180,21 @@ module XXHash
 
     def initialize(@seed : UInt64 = 0_u64)
       @total_len = 0_u64
-      @v1 = @seed &+ XXHash64::PRIME64_1 &+ XXHash64::PRIME64_2
-      @v2 = @seed &+ XXHash64::PRIME64_2
-      @v3 = @seed
-      @v4 = @seed &- XXHash64::PRIME64_1
-      @mem = StaticArray(UInt8, 32).new(0_u8)
+      @v1 = 0_u64
+      @v2 = 0_u64
+      @v3 = 0_u64
+      @v4 = 0_u64
+      @mem = uninitialized StaticArray(UInt8, 32)
       @memsize = 0
       @large_len = false
     end
 
     # Resets the hasher state to start a fresh hash with *seed* (defaults to the
     # current seed).
+    @[AlwaysInline]
     def reset(seed : UInt64 = @seed) : self
       @seed = seed
       @total_len = 0_u64
-      @v1 = seed &+ XXHash64::PRIME64_1 &+ XXHash64::PRIME64_2
-      @v2 = seed &+ XXHash64::PRIME64_2
-      @v3 = seed
-      @v4 = seed &- XXHash64::PRIME64_1
       @memsize = 0
       @large_len = false
       self
@@ -177,20 +206,30 @@ module XXHash
       return self if len == 0
 
       cur = bytes.to_unsafe
-      end_ptr = cur + len
-      @total_len &+= len.to_u64
-      @large_len = true if len >= 32 || @total_len >= 32_u64
+      @total_len &+= len.to_u64!
 
-      if @memsize + len < 32
-        (@mem.to_unsafe + @memsize).copy_from(cur, len)
-        @memsize += len
+      memsize = @memsize
+      if memsize + len < 32
+        XXHash64.copy_small(@mem.to_unsafe + memsize, cur, len)
+        @memsize = memsize + len
         return self
       end
 
-      if @memsize > 0
-        fill = 32 - @memsize
-        (@mem.to_unsafe + @memsize).copy_from(cur, fill)
+      unless @large_len
+        s = @seed
+        @v1 = s &+ XXHash64::PRIME64_1 &+ XXHash64::PRIME64_2
+        @v2 = s &+ XXHash64::PRIME64_2
+        @v3 = s
+        @v4 = s &- XXHash64::PRIME64_1
+        @large_len = true
+      end
+
+      end_ptr = cur + len
+
+      if memsize > 0
+        fill = 32 - memsize
         mem_ptr = @mem.to_unsafe
+        XXHash64.copy_small(mem_ptr + memsize, cur, fill)
         @v1 = XXHash64.round(@v1, XXHash64.read_u64_le(mem_ptr))
         @v2 = XXHash64.round(@v2, XXHash64.read_u64_le(mem_ptr + 8))
         @v3 = XXHash64.round(@v3, XXHash64.read_u64_le(mem_ptr + 16))
@@ -200,11 +239,11 @@ module XXHash
       end
 
       if cur + 32 <= end_ptr
-        limit = end_ptr - 32
         v1 = @v1
         v2 = @v2
         v3 = @v3
         v4 = @v4
+        limit = end_ptr - 32
         while cur <= limit
           v1 = XXHash64.round(v1, XXHash64.read_u64_le(cur))
           v2 = XXHash64.round(v2, XXHash64.read_u64_le(cur + 8))
@@ -219,8 +258,8 @@ module XXHash
       end
 
       if cur < end_ptr
-        rem = (end_ptr - cur).to_i32
-        @mem.to_unsafe.copy_from(cur, rem)
+        rem = (end_ptr - cur).to_i32!
+        XXHash64.copy_small(@mem.to_unsafe, cur, rem)
         @memsize = rem
       end
 
