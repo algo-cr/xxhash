@@ -15,7 +15,7 @@ require "./xxhash/xxhash64"
 # ```
 module XXHash
   # Current shard version.
-  VERSION = "0.1.0"
+  VERSION = "1.0.0"
 
   # Computes the 64-bit XXH64 hash of *bytes* with the given *seed*.
   @[AlwaysInline]
