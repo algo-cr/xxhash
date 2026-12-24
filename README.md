@@ -10,7 +10,7 @@ Add this to your application's `shard.yml`:
 dependencies:
   xxhash:
     github: algo-cr/xxhash
-    branch: main
+    version: ~> 1.0.0
 ```
 
 Requires Crystal `>= 1.22.0` and has zero third-party dependencies.
