@@ -1,18 +1,34 @@
 module XXHash
   # Pure-Crystal implementation of Yann Collet's XXH64 (64-bit xxHash) non-cryptographic
   # hash algorithm. Produces outputs bit-identical to the reference C implementation.
+  #
+  # ```
+  # XXHash::XXHash64.hash("hello world")
+  # XXHash::XXHash64.hash_u64(42_u64, seed: 123_u64)
+  # ```
   module XXHash64
+    # First 64-bit XXH64 mixing prime constant.
     PRIME64_1 = 0x9E3779B185EBCA87_u64
+
+    # Second 64-bit XXH64 mixing prime constant.
     PRIME64_2 = 0xC2B2AE3D27D4EB4F_u64
+
+    # Third 64-bit XXH64 mixing prime constant.
     PRIME64_3 = 0x165667B19E3779F9_u64
+
+    # Fourth 64-bit XXH64 mixing prime constant.
     PRIME64_4 = 0x85EBCA77C2B2AE63_u64
+
+    # Fifth 64-bit XXH64 mixing prime constant.
     PRIME64_5 = 0x27D4EB2F165667C5_u64
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.rotl64(x : UInt64, r : Int32) : UInt64
       (x << r) | (x >> (64 - r))
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.round(acc : UInt64, input : UInt64) : UInt64
       acc = acc &+ (input &* PRIME64_2)
@@ -20,6 +36,7 @@ module XXHash
       acc &* PRIME64_1
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.merge_round(acc : UInt64, val : UInt64) : UInt64
       v = round(0_u64, val)
@@ -27,6 +44,7 @@ module XXHash
       (acc &* PRIME64_1) &+ PRIME64_4
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.read_u64_le(ptr : Pointer(UInt8)) : UInt64
       {% if flag?(:big_endian) %}
@@ -45,6 +63,7 @@ module XXHash
       {% end %}
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.read_u32_le(ptr : Pointer(UInt8)) : UInt32
       {% if flag?(:big_endian) %}
@@ -59,6 +78,7 @@ module XXHash
       {% end %}
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.copy_small(dst : Pointer(UInt8), src : Pointer(UInt8), len : Int32) : Nil
       if len >= 16
@@ -78,6 +98,7 @@ module XXHash
       end
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.avalanche(h64 : UInt64) : UInt64
       h64 ^= h64 >> 33
@@ -88,6 +109,7 @@ module XXHash
       h64
     end
 
+    # :nodoc:
     @[AlwaysInline]
     protected def self.finalize(h64 : UInt64, cur : Pointer(UInt8), end_ptr : Pointer(UInt8)) : UInt64
       while cur + 8 <= end_ptr
@@ -166,8 +188,21 @@ module XXHash
 
   # Streaming 64-bit XXH64 hasher. Produces digests bit-for-bit identical to
   # `XXHash.hash64` regardless of how input bytes are chunked across `#update` calls.
+  #
+  # ```
+  # hasher = XXHash::Hasher64.new(seed: 0_u64)
+  # hasher.update("hello ")
+  # hasher.update("world")
+  # hasher.final == XXHash.hash64("hello world") # => true
+  #
+  # hasher.reset(seed: 99_u64)
+  # hasher.update("another message").final
+  # ```
   class Hasher64
+    # Initial 64-bit seed configured for the current stream.
     getter seed : UInt64
+
+    # Total number of input bytes fed via `#update` since initialization or `#reset`.
     getter total_len : UInt64
 
     @v1 : UInt64
@@ -178,6 +213,7 @@ module XXHash
     @memsize : Int32
     @large_len : Bool
 
+    # Creates a new streaming 64-bit XXH64 hasher initialized with *seed*.
     def initialize(@seed : UInt64 = 0_u64)
       @total_len = 0_u64
       @v1 = 0_u64

@@ -10,6 +10,7 @@ Add this to your application's `shard.yml`:
 dependencies:
   xxhash:
     github: algo-cr/xxhash
+    branch: main
 ```
 
 Requires Crystal `>= 1.22.0` and has zero third-party dependencies.
@@ -29,7 +30,7 @@ XXHash::XXHash64.hash("hello world")
 XXHash::XXHash64.hash_u64(42_u64, seed: 123_u64)
 
 # Streaming hasher (bit-for-bit identical to one-shot across arbitrary chunk splits)
-hasher = XXHash::Hasher64.new(seed: 0_u64)
+hasher = XXHash.hasher64(seed: 0_u64) # or XXHash::Hasher64.new(seed: 0_u64)
 hasher.update("hello ")
 hasher.update("world")
 digest = hasher.final # == XXHash.hash64("hello world")

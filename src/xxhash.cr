@@ -1,6 +1,20 @@
 require "./xxhash/xxhash64"
 
+# Zero-dependency, pure-Crystal implementation of Yann Collet's **XXH64**
+# (64-bit xxHash) non-cryptographic hash algorithm with one-shot and streaming
+# APIs producing outputs bit-for-bit identical to the reference C implementation.
+#
+# ```
+# require "xxhash"
+#
+# digest = XXHash.hash64("hello world")
+#
+# hasher = XXHash.hasher64(seed: 0_u64)
+# hasher.update("hello ").update("world")
+# hasher.final == digest # => true
+# ```
 module XXHash
+  # Current shard version.
   VERSION = "0.1.0"
 
   # Computes the 64-bit XXH64 hash of *bytes* with the given *seed*.
